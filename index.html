@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#fff1f6" />
+  <title>Электронная очередь для Насти</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root { color-scheme: light; --pink:#df7fa5; --deep:#b84f7b; --ink:#583b49; --muted:#a98595; }
+    * { box-sizing:border-box }
+    body { margin:0; min-height:100vh; font-family:Manrope,system-ui,sans-serif; color:var(--ink);
+      background:radial-gradient(ellipse at 15% 5%,#ffe0ec 0,transparent 42%),
+                 radial-gradient(ellipse at 95% 90%,#f8d9e6 0,transparent 40%),#fff7fa;
+      display:flex; justify-content:center; padding:48px 18px; }
+    main { width:min(100%,510px); }
+    header { text-align:center; margin:12px 0 28px; }
+    .heart { font-size:30px; color:var(--pink); margin-bottom:8px; }
+    h1 { font-size:clamp(27px,6vw,36px); line-height:1.15; letter-spacing:-1.2px; margin:0; color:var(--deep); }
+    .subtitle { color:var(--muted); font-size:14px; margin:11px 0 0; }
+    .panel { background:rgba(255,255,255,.9); border:1px solid #f5dce6; border-radius:25px;
+      padding:26px; box-shadow:0 18px 55px rgba(184,79,123,.10); }
+    label { display:block; font-size:13px; font-weight:700; margin-bottom:9px; }
+    input { width:100%; border:1px solid #f0d5e0; background:#fff8fb; border-radius:14px;
+      padding:15px 16px; font:inherit; font-size:15px; color:var(--ink); outline:none; }
+    input:focus { border-color:var(--pink); box-shadow:0 0 0 3px #fbe4ed; }
+    input::placeholder { color:#c5a9b5; }
+    button { width:100%; margin-top:13px; border:0; border-radius:14px; padding:15px 18px;
+      background:linear-gradient(135deg,#e995b5,#d66f9a); color:white; font:700 15px Manrope,sans-serif;
+      cursor:pointer; box-shadow:0 8px 18px rgba(214,111,154,.22); transition:transform .15s,opacity .15s; }
+    button:hover { transform:translateY(-1px) } button:disabled { opacity:.55; cursor:wait; transform:none; }
+    .status { min-height:21px; margin:9px 2px 0; font-size:12px; color:var(--muted); }
+    .divider { height:1px; background:#f4e1e9; margin:22px 0 19px; }
+    .list-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; }
+    h2 { font-size:16px; margin:0; }
+    .count { background:#fff0f5; color:var(--deep); border-radius:30px; padding:6px 10px; font-size:11px; font-weight:800; }
+    ol { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:9px; }
+    li { display:flex; align-items:center; gap:13px; background:#fff6f9; border:1px solid #f8e8ee;
+      border-radius:14px; padding:12px 14px; min-height:52px; }
+    .number { width:27px; height:27px; flex:none; display:grid; place-items:center; border-radius:50%;
+      background:#f9dce8; color:#b84f7b; font-size:12px; font-weight:800; }
+    .person { font-size:14px; font-weight:700; overflow-wrap:anywhere; }
+    .empty { text-align:center; padding:22px 8px 14px; color:#b99aa8; font-size:13px; }
+    footer { text-align:center; color:#c4a6b3; font-size:11px; margin-top:17px; }
+    @media(max-width:480px){ body{padding:28px 14px} .panel{padding:21px} }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="heart">♡</div>
+    <h1>Электронная очередь<br>для Насти</h1>
+    <p class="subtitle">Небольшая очередь, большие дела 💗</p>
+  </header>
+  <section class="panel">
+    <form id="queue-form">
+      <label for="name">Записаться в очередь</label>
+      <input id="name" name="name" maxlength="50" autocomplete="name" placeholder="Введите своё имя..." required />
+      <button id="join" type="submit">Встать в очередь 💗</button>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+    </form>
+    <div class="divider"></div>
+    <div class="list-head">
+      <h2>Текущая очередь</h2>
+      <span class="count" id="count">0 человек</span>
+    </div>
+    <ol id="queue"></ol>
+    <div class="empty" id="empty">Пока никого нет. Можно быть первым! 🌸</div>
+  </section>
+  <footer>Очередь обновляется автоматически</footer>
+</main>
+<script type="module">
+  // После создания проекта Supabase вставьте сюда Project URL и anon/publishable key.
+  const SUPABASE_URL = "https://ngwjbsmwnekholfpailu.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_KMKeq8qRpV3UWhuMzyjdLw_toQ7Hoah";
+
+  import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+  const form = document.querySelector("#queue-form");
+  const nameInput = document.querySelector("#name");
+  const joinButton = document.querySelector("#join");
+  const statusEl = document.querySelector("#status");
+  const listEl = document.querySelector("#queue");
+  const countEl = document.querySelector("#count");
+  const emptyEl = document.querySelector("#empty");
+
+  const configured = !SUPABASE_URL.startsWith("ВСТАВЬТЕ_") && !SUPABASE_ANON_KEY.startsWith("ВСТАВЬТЕ_");
+  if (!configured) {
+    statusEl.textContent = "Нужно подключить базу Supabase — инструкция в README.";
+  } else {
+    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    function countLabel(n) {
+      if (n % 10 === 1 && n % 100 !== 11) return `${n} человек`;
+      if ([2,3,4].includes(n % 10) && ![12,13,14].includes(n % 100)) return `${n} человека`;
+      return `${n} человек`;
+    }
+
+    function render(rows) {
+      listEl.replaceChildren();
+      rows.forEach((person, index) => {
+        const li = document.createElement("li");
+        const number = document.createElement("span");
+        number.className = "number";
+        number.textContent = String(index + 1);
+        const name = document.createElement("span");
+        name.className = "person";
+        name.textContent = person.name;
+        li.append(number, name);
+        listEl.append(li);
+      });
+      countEl.textContent = countLabel(rows.length);
+      emptyEl.hidden = rows.length !== 0;
+    }
+
+    async function loadQueue() {
+      const { data, error } = await supabase.from("queue_entries").select("id,name,created_at").order("created_at", { ascending: true });
+      if (error) { statusEl.textContent = "Не удалось загрузить очередь. Обновите страницу."; return; }
+      render(data || []);
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const name = nameInput.value.trim();
+      if (!name) return;
+      joinButton.disabled = true;
+      statusEl.textContent = "Добавляем вас в очередь…";
+      const { error } = await supabase.from("queue_entries").insert({ name });
+      joinButton.disabled = false;
+      if (error) {
+        statusEl.textContent = "Не получилось записаться. Попробуйте ещё раз.";
+        return;
+      }
+      nameInput.value = "";
+      statusEl.textContent = "Готово! Вы в очереди 💗";
+      await loadQueue();
+    });
+
+    supabase.channel("queue-live")
+      .on("postgres_changes", { event: "*", schema: "public", table: "queue_entries" }, loadQueue)
+      .subscribe();
+
+    loadQueue();
+  }
+</script>
+</body>
+</html>
